@@ -110,7 +110,7 @@ textarea{resize:vertical;min-height:80px}
 .srcs a b{display:block;margin-bottom:3px}
 .srcs a span{color:var(--muted);font-size:13.5px}
 
-.fgrid{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:12px;margin-bottom:12px}
+.fgrid{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;gap:12px;margin-bottom:12px}
 .fstat{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:6px 0 14px;color:var(--muted);font-size:13.5px}
 .role{}
 .hit{display:grid;grid-template-columns:1fr auto;gap:14px;align-items:start;padding:14px 0;border-top:1px solid var(--line)}
@@ -202,6 +202,7 @@ footer.foot2{margin-top:28px;display:flex;flex-wrap:wrap;gap:10px;align-items:ce
         <div class="field"><label for="fTitles">Titles to look for</label><input id="fTitles"></div>
         <div class="field"><label for="fLoc">Location</label><input id="fLoc"></div>
         <div class="field"><label for="fInd">Industries or company stage</label><input id="fInd"></div>
+        <div class="field"><label for="fSal">Minimum salary</label><input id="fSal" placeholder="e.g. $250,000 base"></div>
       </div>
       <div class="fstat"><span id="fStatus"></span>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -292,8 +293,8 @@ const STAGES=[
 ];
 const PRI={h:'High',m:'Medium',l:'Low'};
 const KEY='ccc:state';
-const DEF_CRIT={titles:'Chief People Officer, CHRO, SVP People, SVP People & Operations, VP People & Operations',loc:'Remote or Atlanta, GA',ind:'Growth-stage, pre-IPO, fintech, tech'};
-const norm=v=>({cards:v.cards||[],contacts:v.contacts||[],links:v.links||[],finder:Object.assign({results:[],lastRun:0,dismissed:[],criteria:{...DEF_CRIT}},v.finder||{})});
+const DEF_CRIT={titles:'Chief People Officer, CHRO, SVP People, SVP People & Operations, VP People & Operations',loc:'Remote or Atlanta, GA',ind:'Growth-stage, pre-IPO, fintech, tech',sal:''};
+const norm=v=>({cards:v.cards||[],contacts:v.contacts||[],links:v.links||[],finder:Object.assign({results:[],lastRun:0,dismissed:[]},v.finder||{},{criteria:Object.assign({...DEF_CRIT},(v.finder||{}).criteria||{})})});
 let state=norm({});
 let canSave=true;
 
@@ -391,6 +392,7 @@ function openDialog({title,fields,values={},onSave,onDelete}){
 const cardFields=()=>[
   {k:'company',label:'Company',req:true},
   {k:'role',label:'Role',ph:'e.g. Chief People Officer'},
+  {k:'salary',label:'Salary range',ph:'e.g. $250,000 to $300,000'},
   [{k:'stage',label:'Stage',type:'select',options:STAGES.map(s=>[s.id,s.name])},{k:'priority',label:'Priority',type:'select',options:[['h','High'],['m','Medium'],['l','Low']],def:'m'}],
   [{k:'source',label:'Source',ph:'Referral, recruiter, job board'},{k:'link',label:'Link',type:'url',ph:'https://'}],
   [{k:'next',label:'Next action',ph:'Send note to board contact'},{k:'nextDate',label:'Due',type:'date'}],
@@ -442,6 +444,7 @@ function renderBoard(){
       const el=document.createElement('article');el.className='card';el.draggable=true;el.dataset.id=c.id;el.tabIndex=0;
       el.innerHTML=`<div class="t"><span class="co">${esc(c.company)}</span><span class="pri ${esc(c.priority||'m')}">${PRI[c.priority]||'Medium'}</span></div>
         ${c.role?`<div class="role">${esc(c.role)}</div>`:''}
+        ${c.salary?`<div class="role">${esc(c.salary)}</div>`:''}
         ${c.next||c.nextDate?`<div class="next${late(c.nextDate)&&s.id!=='closed'?' late':''}">${esc(c.next||'Follow up')}${c.nextDate?' &middot; '+esc(fmt(c.nextDate)):''}</div>`:''}
         <div class="foot"><button class="mv" data-d="-1" aria-label="Move to previous stage" ${si===0?'disabled':''}>&lsaquo;</button><span class="src">${esc(c.source||'')}</span><button class="mv" data-d="1" aria-label="Move to next stage" ${si===STAGES.length-1?'disabled':''}>&rsaquo;</button></div>`;
       el.addEventListener('click',e=>{
@@ -576,10 +579,14 @@ const roleKey=(co,ti)=>(String(co)+'|'+String(ti)).toLowerCase().trim();
 
 function searchRules(){
   const c=state.finder.criteria;
-  return "Search criteria:\n- Titles: "+c.titles+"\n- Location: "+c.loc+"\n- Industries or stage: "+c.ind+"\n\nRules: Only include roles at VP level or above in People, HR, or People & Operations that Megan is realistically qualified for. Each role must be a real, currently open posting you found through web search, with a working link to that posting. Never invent roles or links. Prefer postings from the last 30 days. Skip anything below senior-director level.";
+  const sal=(c.sal||'').trim();
+  return "Search criteria:\n- Titles: "+c.titles+"\n- Location: "+c.loc+"\n- Industries or stage: "+c.ind
+   +(sal?"\n- Minimum salary: "+sal:"")
+   +"\n\nRules: Only include roles at VP level or above in People, HR, or People & Operations that Megan is realistically qualified for. Each role must be a real, currently open posting you found through web search, with a working link to that posting. Never invent roles or links. Prefer postings from the last 30 days. Skip anything below senior-director level."
+   +(sal?" For salary, report the pay range stated in the posting. Exclude roles whose posted pay is below the minimum. If pay is not posted, you may include the role only if the company and level make the minimum plausible, and set salary to \"Not posted\".":" Report the pay range if the posting states one, otherwise \"Not posted\".");
 }
 function manualPrompt(){
-  return "Use web search to find up to 8 currently open job postings that fit this executive.\n\nCandidate: "+PROFILE+"\n\n"+searchRules()+"\n\nRespond with ONLY a JSON array, no other text. Each item: {\"title\":\"\",\"company\":\"\",\"location\":\"\",\"url\":\"\",\"posted\":\"\",\"fit\":\"one or two short sentences on why Megan is qualified\"}. If you find none, respond with [].";
+  return "Use web search to find up to 8 currently open job postings that fit this executive.\n\nCandidate: "+PROFILE+"\n\n"+searchRules()+"\n\nRespond with ONLY a JSON array, no other text. Each item: {\"title\":\"\",\"company\":\"\",\"location\":\"\",\"salary\":\"\",\"url\":\"\",\"posted\":\"\",\"fit\":\"one or two short sentences on why Megan is qualified\"}. If you find none, respond with [].";
 }
 function coworkPrompt(){
   return "Every day, find new senior People & Operations job openings for Megan Heaney and save them to her Career Command Center database in Supabase.\n\n"
@@ -588,7 +595,7 @@ function coworkPrompt(){
   +"1. Using the Supabase connector on project igwzqcvqdsbckmtlstyb, run: select url from public.role_matches;  These roles are already saved, so skip them.\n"
   +"2. Use web search to find up to 8 new matching postings.\n"
   +"3. Save each new role with this SQL, escaping any single quotes in the text by doubling them:\n"
-  +"insert into public.role_matches (title, company, location, url, posted, fit, source) values ('<title>', '<company>', '<location>', '<url>', '<posted>', '<one or two sentences on why she is qualified>', 'cowork') on conflict (url) do nothing;\n"
+  +"insert into public.role_matches (title, company, location, salary, url, posted, fit, source) values ('<title>', '<company>', '<location>', '<posted pay range or Not posted>', '<url>', '<posted>', '<one or two sentences on why she is qualified>', 'cowork') on conflict (url) do nothing;\n"
   +"4. Do not change, update, or delete any other rows or tables.\n"
   +"5. Finish by telling me how many roles you added and listing their titles and companies.";
 }
@@ -609,7 +616,7 @@ async function importMatches(text){
   let arr;
   try{arr=JSON.parse(text.slice(a,b+1))}catch(e){toast('That JSON could not be read');return}
   const rows=arr.filter(r=>r&&r.title&&r.company&&/^https?:\/\//i.test(r.url||'')).map(r=>({
-    title:String(r.title),company:String(r.company),location:String(r.location||''),
+    title:String(r.title),company:String(r.company),location:String(r.location||''),salary:String(r.salary||''),
     url:String(r.url),posted:String(r.posted||''),fit:String(r.fit||'')}));
   if(!rows.length){toast('No valid roles with links were found');return}
   const {data,error}=await sb.rpc('import_roles',{k:ACCESS_KEY,r:rows});
@@ -617,7 +624,7 @@ async function importMatches(text){
   await loadMatches();toast('Imported '+data+' new role'+(data===1?'':'s'));
 }
 async function addFromFinder(r){
-  state.cards.push({id:uid(),company:r.company,role:r.title,stage:'targets',priority:'m',source:'Role Finder',link:r.url,next:'Review posting and tailor resume',nextDate:'',notes:r.fit||''});
+  state.cards.push({id:uid(),company:r.company,role:r.title,stage:'targets',priority:'m',source:'Role Finder',link:r.url,salary:r.salary||'',next:'Review posting and tailor resume',nextDate:'',notes:r.fit||''});
   matches=matches.filter(m=>m.id!==r.id);
   save();
   await sb.rpc('set_role_status',{k:ACCESS_KEY,rid:r.id,s:'added'});
@@ -630,7 +637,7 @@ async function dismissFinder(r){
 }
 function renderFinder(){
   const f=state.finder;
-  ['Titles','Loc','Ind'].forEach(k=>{const el=$('#f'+k);if(document.activeElement!==el)el.value=f.criteria[k.toLowerCase()]});
+  ['Titles','Loc','Ind','Sal'].forEach(k=>{const el=$('#f'+k);if(document.activeElement!==el)el.value=f.criteria[k.toLowerCase()]||''});
   const taken=new Set([...state.cards.map(c=>roleKey(c.company,c.role)),...state.cards.map(c=>c.link).filter(Boolean)]);
   const list=matches.filter(r=>!taken.has(roleKey(r.company,r.title))&&!taken.has(r.url));
   const st=$('#fStatus');
@@ -642,7 +649,7 @@ function renderFinder(){
   list.forEach(r=>{
     const d=document.createElement('div');d.className='hit';
     const when=r.found_at?new Date(r.found_at).toLocaleDateString(undefined,{month:'short',day:'numeric'}):'';
-    const meta=[r.location,r.posted?'Posted '+r.posted:'',when?'Found '+when+(r.source==='cowork'?' by Cowork':''):''].filter(Boolean).join(' · ');
+    const meta=[r.location,r.salary?'Salary: '+r.salary:'',r.posted?'Posted '+r.posted:'',when?'Found '+when+(r.source==='cowork'?' by Cowork':''):''].filter(Boolean).join(' · ');
     d.innerHTML=`<div><div class="ti">${esc(r.title)}</div><div class="co2">${esc(r.company)}</div><div class="meta">${esc(meta)}</div>${r.fit?`<div class="fit">${esc(r.fit)}</div>`:''}</div>
     <div class="acts"><a class="btn small" href="${esc(/^https?:\/\//i.test(r.url)?r.url:'#')}" target="_blank" rel="noopener">View posting</a><button class="btn small primary" data-a="add">Add to pipeline</button><button class="btn small" data-a="x">Dismiss</button></div>`;
     d.querySelector('[data-a=add]').onclick=()=>addFromFinder(r);
@@ -662,7 +669,7 @@ $('#addCard').onclick=()=>editCard();
 $('#addContact').onclick=()=>editContact();
 $('#addLink').onclick=()=>editLink();
 $('#q').oninput=renderBoard;
-[['fTitles','titles'],['fLoc','loc'],['fInd','ind']].forEach(([id,k])=>$('#'+id).onchange=e=>{state.finder.criteria[k]=e.target.value.trim()||DEF_CRIT[k];save()});
+[['fTitles','titles'],['fLoc','loc'],['fInd','ind'],['fSal','sal']].forEach(([id,k])=>$('#'+id).onchange=e=>{state.finder.criteria[k]=e.target.value.trim()||DEF_CRIT[k]||'';save()});
 $('#fRefresh').onclick=async()=>{await loadMatches();toast('Refreshed')};
 $('#fCopy').onclick=()=>copyText(manualPrompt(),'Search prompt copied. Paste it into a Claude chat.');
 $('#fCowork').onclick=()=>copyText(coworkPrompt(),'Cowork task copied');
